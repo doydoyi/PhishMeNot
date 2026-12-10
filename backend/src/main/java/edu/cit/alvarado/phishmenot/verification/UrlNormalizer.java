@@ -1,5 +1,6 @@
 package edu.cit.alvarado.phishmenot.verification;
 
+import java.net.IDN;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Locale;
@@ -33,6 +34,16 @@ public class UrlNormalizer {
         if (!HAS_SCHEME.matcher(url).find()) {
             url = "https://" + url;
         }
+        int authorityStart = url.indexOf("://") + 3;
+        int authorityEnd = authorityStart;
+        while (authorityEnd < url.length() && "/?#".indexOf(url.charAt(authorityEnd)) < 0) {
+            authorityEnd++;
+        }
+        // ISS-02: internationalized domains (e.g. müller.example.com) are converted to Punycode
+        // (xn--mller-kva.example.com), the form DNS and the threat services use
+        String authority = toAsciiHost(url.substring(authorityStart, authorityEnd));
+        url = url.substring(0, authorityStart) + authority + url.substring(authorityEnd);
+        authorityEnd = authorityStart + authority.length();
         URI uri;
         try {
             uri = new URI(url);
@@ -47,11 +58,6 @@ public class UrlNormalizer {
         if (host == null || !host.contains(".") || host.startsWith(".") || host.endsWith(".")) {
             throw invalid("This does not look like a valid web address.");
         }
-        int authorityStart = url.indexOf("://") + 3;
-        int authorityEnd = authorityStart;
-        while (authorityEnd < url.length() && "/?#".indexOf(url.charAt(authorityEnd)) < 0) {
-            authorityEnd++;
-        }
         String rest = url.substring(authorityEnd);
         String normalized = scheme + "://" + url.substring(authorityStart, authorityEnd).toLowerCase(Locale.ROOT)
                 + (rest.isEmpty() ? "/" : rest);
@@ -63,6 +69,21 @@ public class UrlNormalizer {
 
     public String hash(String normalizedUrl) {
         return Hashes.sha256(normalizedUrl);
+    }
+
+    /** Converts the host part of "user@host:port" to ASCII (Punycode), keeping user info and port. */
+    private static String toAsciiHost(String authority) {
+        int at = authority.lastIndexOf('@');
+        String userInfo = authority.substring(0, at + 1);
+        String hostPort = authority.substring(at + 1);
+        int colon = hostPort.lastIndexOf(':');
+        String host = colon >= 0 ? hostPort.substring(0, colon) : hostPort;
+        String port = colon >= 0 ? hostPort.substring(colon) : "";
+        try {
+            return userInfo + IDN.toASCII(host, IDN.ALLOW_UNASSIGNED) + port;
+        } catch (IllegalArgumentException e) {
+            throw invalid("This does not look like a valid web address.");
+        }
     }
 
     private static ApiException invalid(String message) {
