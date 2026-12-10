@@ -21,6 +21,26 @@ PhishMeNot is a web-based phishing link checker. This repository currently conta
 | Email    | Any SMTP server (e.g. Gmail) via Spring Mail, for password reset links        |
 | Threat data | VirusTotal API v3 and Google Safe Browsing Lookup API v4 (called only by the backend) |
 
+## Hardening (core feature and external integrations)
+
+The hardening activity made the existing features hard to break, without adding new ones. The full
+report with evidence is in
+[`docs/PhishMeNot-Alvarado-RaphaelJude-G01-Hardening.pdf`](docs/PhishMeNot-Alvarado-RaphaelJude-G01-Hardening.pdf).
+
+- **Previous issues:** internationalized domains are accepted (ISS-02), and the backend starts on
+  MariaDB without extra settings (ISS-03).
+- **Errors:** every API error is the same JSON shape with the right status (400/401/403/404/405/409/415/429/503),
+  with no stack traces. React redirects to sign-in with a message when the session expires.
+- **Security:**
+  - Sign-in is locked for 15 minutes after 5 failed attempts.
+  - Reset emails are limited to 3 per hour.
+  - CORS allows only the frontend origin, and a Referrer-Policy header is sent.
+- **Data:** list endpoints are paginated (at most 50 per page), and external calls never hold a database
+  transaction open.
+- **Integrations:** VirusTotal, Safe Browsing, Google sign-in and SMTP all have connect/read timeouts.
+  Failures give a partial result or a clear message and are logged.
+- **Tests:** 76 backend tests, run with `./mvnw test` (see *Run the backend tests*).
+
 ## Increment 1 features
 
 ### 1. User account creation
