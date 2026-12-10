@@ -94,7 +94,7 @@ public class VerificationService {
             return call.get();
         } catch (RuntimeException e) {
             // NFR-016: technical details go to the server log only
-            log.warn("{} check failed: {}", service, e.getMessage());
+            log.warn("{} check failed ({}): {}", service, e.getClass().getSimpleName(), e.getMessage());
             return null;
         }
     }
