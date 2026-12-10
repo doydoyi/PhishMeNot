@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import edu.cit.alvarado.phishmenot.common.ApiException;
+import edu.cit.alvarado.phishmenot.common.PageDto;
 import edu.cit.alvarado.phishmenot.report.ReportDtos.AdminReportDto;
 import edu.cit.alvarado.phishmenot.report.ReportStatus;
 import edu.cit.alvarado.phishmenot.report.ScamReport;
@@ -87,10 +88,9 @@ public class AdminService {
 
     /** Reports with a given status, oldest first, each with the latest verdict for its URL (FR-040). */
     @Transactional(readOnly = true)
-    public List<AdminReportDto> reports(ReportStatus status) {
-        return reports.findByStatusWithPeople(status).stream()
-                .map(r -> AdminReportDto.from(r, scanResults.findFirstByUrlHashOrderByCheckedAtDesc(r.getUrlHash()).orElse(null)))
-                .toList();
+    public PageDto<AdminReportDto> reports(ReportStatus status, int page, int size) {
+        return PageDto.of(reports.findByStatusWithPeople(status, PageDto.request(page, size))
+                .map(r -> AdminReportDto.from(r, scanResults.findFirstByUrlHashOrderByCheckedAtDesc(r.getUrlHash()).orElse(null))));
     }
 
     /** Approve or reject a pending report, or remove an approved one from the public list (FR-041, FR-042). */
@@ -105,12 +105,16 @@ public class AdminService {
         return AdminReportDto.from(report, scanResults.findFirstByUrlHashOrderByCheckedAtDesc(report.getUrlHash()).orElse(null));
     }
 
-    /** Re-checks a reported URL against both services now, bypassing the 24-hour cache (FR-043). */
-    @Transactional
+    /**
+     * Re-checks a reported URL against both services now, bypassing the 24-hour cache (FR-043). Not one
+     * transaction on purpose: the external calls can take up to 30 seconds and must not hold a database
+     * connection; the new scan result and the report update are each saved in their own short transaction.
+     */
     public ScanResultDto recheck(Long reportId) {
         ScamReport report = findReport(reportId);
         ScanResult fresh = verificationService.scan(report.getNormalizedUrl(), report.getUrlHash());
         report.setScanResult(fresh);
+        reports.save(report);
         return ScanResultDto.from(fresh, engine);
     }
 

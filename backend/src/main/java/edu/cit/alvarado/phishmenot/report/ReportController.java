@@ -1,6 +1,5 @@
 package edu.cit.alvarado.phishmenot.report;
 
-import java.util.List;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -18,6 +17,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import edu.cit.alvarado.phishmenot.auth.CurrentUserService;
+import edu.cit.alvarado.phishmenot.common.PageDto;
 import edu.cit.alvarado.phishmenot.report.ReportDtos.MyReportDto;
 import edu.cit.alvarado.phishmenot.report.ReportDtos.PublicReportDto;
 import edu.cit.alvarado.phishmenot.verification.UrlNormalizer;
@@ -48,13 +48,15 @@ public class ReportController {
     }
 
     @GetMapping("/mine")
-    public List<MyReportDto> mine(Authentication authentication) {
-        return reportService.myReports(currentUserService.require(authentication));
+    public PageDto<MyReportDto> mine(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size,
+            Authentication authentication) {
+        return reportService.myReports(currentUserService.require(authentication), page, size);
     }
 
     @GetMapping("/public")
-    public List<PublicReportDto> publicList(@RequestParam(defaultValue = "") String query,
-            @RequestParam(required = false) ReportCategory category) {
-        return reportService.publicReports(query, category);
+    public PageDto<PublicReportDto> publicList(@RequestParam(defaultValue = "") String query,
+            @RequestParam(required = false) ReportCategory category,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return reportService.publicReports(query, category, page, size);
     }
 }
