@@ -42,6 +42,7 @@ import edu.cit.alvarado.phishmenot.user.UserRepository;
 @AutoConfigureMockMvc
 class PasswordAndProfileTest {
 
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
     @Autowired UserRepository userRepository;
     @Autowired PasswordResetTokenRepository tokenRepository;
@@ -50,8 +51,7 @@ class PasswordAndProfileTest {
 
     @BeforeEach
     void clean() {
-        tokenRepository.deleteAll();
-        userRepository.deleteAll();
+        TestData.reset(jdbc);
     }
 
     private ResultActions postJson(String url, String json, MockHttpSession session) throws Exception {

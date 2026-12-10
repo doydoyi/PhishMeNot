@@ -19,12 +19,13 @@ import edu.cit.alvarado.phishmenot.user.UserRepository;
 @SpringBootTest
 class UserAccountServiceTest {
 
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired UserAccountService service;
     @Autowired UserRepository userRepository;
 
     @BeforeEach
     void clean() {
-        userRepository.deleteAll();
+        TestData.reset(jdbc);
     }
 
     private static GoogleProfile profile(String sub, String email) {
@@ -104,7 +105,7 @@ class UserAccountServiceTest {
         User again = service.registerOrLogin(new GoogleProfile("g-boss", "boss@example.com", true, "Boss", null));
         assertThat(again.getRole()).isEqualTo(Role.ADMIN);
 
-        userRepository.deleteAll();
+        TestData.reset(jdbc);
         User plain = userRepository.saveAndFlush(new User("g-boss", "boss@example.com", "Boss", null, Role.USER));
         User promoted = service.registerOrLogin(new GoogleProfile("g-boss", "boss@example.com", true, "Boss", null));
         assertThat(promoted.getUserId()).isEqualTo(plain.getUserId());
