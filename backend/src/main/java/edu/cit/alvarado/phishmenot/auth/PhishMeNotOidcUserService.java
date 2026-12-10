@@ -2,7 +2,11 @@ package edu.cit.alvarado.phishmenot.auth;
 
 import java.util.List;
 
+import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.client.http.OAuth2ErrorResponseErrorHandler;
+import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
+import org.springframework.web.client.RestTemplate;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
@@ -22,8 +26,14 @@ public class PhishMeNotOidcUserService extends OidcUserService {
 
     private final UserAccountService userAccountService;
 
-    public PhishMeNotOidcUserService(UserAccountService userAccountService) {
+    public PhishMeNotOidcUserService(UserAccountService userAccountService, ClientHttpRequestFactory outboundRequestFactory) {
         this.userAccountService = userAccountService;
+        // Google user-info call with connect/read timeouts (see SecurityConfig.outboundRequestFactory)
+        RestTemplate restTemplate = new RestTemplate(outboundRequestFactory);
+        restTemplate.setErrorHandler(new OAuth2ErrorResponseErrorHandler());
+        DefaultOAuth2UserService userInfoClient = new DefaultOAuth2UserService();
+        userInfoClient.setRestOperations(restTemplate);
+        setOauth2UserService(userInfoClient);
     }
 
     @Override

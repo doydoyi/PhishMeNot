@@ -1,20 +1,23 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import Pager from '../components/Pager.jsx';
 import { CATEGORY_LABELS, formatDateTime } from '../format.js';
 
 export default function PublicReportsPage() {
   const [query, setQuery] = useState('');
   const [submitted, setSubmitted] = useState('');
   const [category, setCategory] = useState('');
-  const [items, setItems] = useState(null);
+  const [page, setPage] = useState(0);
+  const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const items = data?.items;
 
   useEffect(() => {
-    const params = new URLSearchParams({ query: submitted });
+    const params = new URLSearchParams({ query: submitted, page: String(page), size: '20' });
     if (category) params.set('category', category);
     setError(null);
-    api(`/api/reports/public?${params}`).then(setItems).catch((e) => setError(e.message));
-  }, [submitted, category]);
+    api(`/api/reports/public?${params}`).then(setData).catch((e) => setError(e.message));
+  }, [submitted, category, page]);
 
   return (
     <section>
@@ -24,9 +27,9 @@ export default function PublicReportsPage() {
         (<code>hxxps://example[.]com</code>). <strong>Do not open these links.</strong>
       </p>
 
-      <form className="search" onSubmit={(e) => { e.preventDefault(); setSubmitted(query.trim()); }}>
+      <form className="search" onSubmit={(e) => { e.preventDefault(); setPage(0); setSubmitted(query.trim()); }}>
         <label htmlFor="category" className="sr-only">Filter by category</label>
-        <select id="category" value={category} onChange={(e) => setCategory(e.target.value)}>
+        <select id="category" value={category} onChange={(e) => { setPage(0); setCategory(e.target.value); }}>
           <option value="">All categories</option>
           {Object.entries(CATEGORY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
@@ -55,6 +58,7 @@ export default function PublicReportsPage() {
               </tbody>
             </table>
           </div>
+          <Pager data={data} onPage={setPage} noun="link(s)" />
         </div>
       )}
     </section>

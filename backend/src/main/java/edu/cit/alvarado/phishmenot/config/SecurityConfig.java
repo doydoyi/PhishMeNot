@@ -1,6 +1,7 @@
 package edu.cit.alvarado.phishmenot.config;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.function.Supplier;
@@ -10,11 +11,19 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.ClientHttpRequestFactory;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.converter.FormHttpMessageConverter;
+import org.springframework.security.oauth2.client.endpoint.RestClientAuthorizationCodeTokenResponseClient;
+import org.springframework.security.oauth2.client.http.OAuth2ErrorResponseErrorHandler;
+import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
+import org.springframework.web.client.RestClient;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -64,6 +73,7 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http,
             PhishMeNotOidcUserService oidcUserService,
+            ClientHttpRequestFactory outboundRequestFactory,
             LoginSuccessHandler successHandler,
             LoginFailureHandler failureHandler,
             ClientRegistrationRepository clientRegistrationRepository) throws Exception {
@@ -86,6 +96,7 @@ public class SecurityConfig {
             .oauth2Login(oauth -> oauth
                     .authorizationEndpoint(endpoint -> endpoint
                             .authorizationRequestResolver(accountChooserResolver(clientRegistrationRepository)))
+                    .tokenEndpoint(token -> token.accessTokenResponseClient(tokenResponseClient(outboundRequestFactory)))
                     .userInfoEndpoint(userInfo -> userInfo.oidcUserService(oidcUserService))
                     .successHandler(successHandler)
                     .failureHandler(failureHandler))
@@ -95,6 +106,9 @@ public class SecurityConfig {
                     .clearAuthentication(true)
                     .deleteCookies("JSESSIONID")
                     .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
+            .headers(headers -> headers
+                    .referrerPolicy(referrer -> referrer.policy(
+                            org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN)))
             .sessionManagement(session -> session
                     .sessionFixation(fixation -> fixation.changeSessionId()))
             .exceptionHandling(ex -> ex
@@ -118,6 +132,35 @@ public class SecurityConfig {
         resolver.setAuthorizationRequestCustomizer(request ->
                 request.additionalParameters(params -> params.put("prompt", "select_account")));
         return resolver;
+    }
+
+    /**
+     * HTTP client settings for calls Spring Security makes to Google during sign-in, with the same connect and
+     * read timeouts as the threat-checking clients (spring.http.client.*), so a slow Google cannot hang a login.
+     */
+    @Bean
+    ClientHttpRequestFactory outboundRequestFactory(
+            @Value("${spring.http.client.connect-timeout:5s}") Duration connectTimeout,
+            @Value("${spring.http.client.read-timeout:10s}") Duration readTimeout) {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(connectTimeout);
+        factory.setReadTimeout(readTimeout);
+        return factory;
+    }
+
+    /** Google token exchange (authorization code -> tokens) with timeouts; otherwise Spring Security's defaults. */
+    private static RestClientAuthorizationCodeTokenResponseClient tokenResponseClient(ClientHttpRequestFactory factory) {
+        RestClientAuthorizationCodeTokenResponseClient client = new RestClientAuthorizationCodeTokenResponseClient();
+        client.setRestClient(RestClient.builder()
+                .requestFactory(factory)
+                .messageConverters(converters -> {
+                    converters.clear();
+                    converters.add(new FormHttpMessageConverter());
+                    converters.add(new OAuth2AccessTokenResponseHttpMessageConverter());
+                })
+                .defaultStatusHandler(new OAuth2ErrorResponseErrorHandler())
+                .build());
+        return client;
     }
 
     /** BCrypt with a per-password random salt (Increment 2: passwords are hashed before storage). */

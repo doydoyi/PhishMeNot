@@ -1,7 +1,5 @@
 package edu.cit.alvarado.phishmenot.admin;
 
-import java.util.List;
-
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 
@@ -16,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import edu.cit.alvarado.phishmenot.auth.CurrentUserService;
+import edu.cit.alvarado.phishmenot.common.PageDto;
 import edu.cit.alvarado.phishmenot.report.ReportDtos.AdminReportDto;
 import edu.cit.alvarado.phishmenot.report.ReportStatus;
 import edu.cit.alvarado.phishmenot.verification.ScanResultDto;
@@ -36,8 +35,9 @@ public class AdminController {
     public record ReviewRequest(@NotNull(message = "Choose APPROVE, REJECT or REMOVE") AdminService.ReviewAction action) {}
 
     @GetMapping("/reports")
-    public List<AdminReportDto> reports(@RequestParam(defaultValue = "PENDING") ReportStatus status) {
-        return adminService.reports(status);
+    public PageDto<AdminReportDto> reports(@RequestParam(defaultValue = "PENDING") ReportStatus status,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {
+        return adminService.reports(status, page, size);
     }
 
     @PatchMapping("/reports/{id}")

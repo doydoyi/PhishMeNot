@@ -12,7 +12,16 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authorization.AuthorizationDeniedException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.ErrorResponseException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.ServletRequestBindingException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -56,6 +65,36 @@ public class GlobalExceptionHandler {
             HttpMessageNotReadableException.class})
     public ResponseEntity<ApiError> badRequest(Exception e, HttpServletRequest request) {
         return error(HttpStatus.BAD_REQUEST, "The request was not valid.", request);
+    }
+
+    /** A save that breaks a database constraint (e.g. a duplicate) that the service checks did not catch first. */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiError> conflict(DataIntegrityViolationException e, HttpServletRequest request) {
+        log.warn("Data integrity violation on {} {}: {}", request.getMethod(), request.getRequestURI(),
+                e.getMostSpecificCause().getMessage());
+        return error(HttpStatus.CONFLICT, "This change conflicts with existing data. Refresh and try again.", request);
+    }
+
+    /**
+     * Spring MVC's own request errors (unknown path 404, wrong method 405, wrong content type 415, missing
+     * parameter 400, ...) keep their status code instead of falling through to 500.
+     */
+    @ExceptionHandler({NoResourceFoundException.class, HttpRequestMethodNotSupportedException.class,
+            HttpMediaTypeNotSupportedException.class, HttpMediaTypeNotAcceptableException.class,
+            ServletRequestBindingException.class, ErrorResponseException.class})
+    public ResponseEntity<ApiError> framework(Exception e, HttpServletRequest request) {
+        HttpStatusCode code = ((ErrorResponse) e).getStatusCode();
+        HttpStatus status = HttpStatus.resolve(code.value());
+        if (status == null || status.is5xxServerError()) {
+            return unexpected(e, request);
+        }
+        String message = switch (status) {
+            case NOT_FOUND -> "The requested resource was not found.";
+            case METHOD_NOT_ALLOWED -> "This action is not supported for this address.";
+            case UNSUPPORTED_MEDIA_TYPE -> "Send the request body as JSON.";
+            default -> "The request was not valid.";
+        };
+        return error(status, message, request);
     }
 
     @ExceptionHandler(Exception.class)

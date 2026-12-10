@@ -30,6 +30,14 @@ class UrlAndVerdictRulesTest {
     }
 
     @Test
+    void internationalizedDomainsAreConvertedToPunycode() {
+        // ISS-02 from the Increment 3 report
+        assertThat(normalizer.normalize("https://müller.example.com/login")).isEqualTo("https://xn--mller-kva.example.com/login");
+        assertThat(normalizer.normalize("Bücher.Example.COM")).isEqualTo("https://xn--bcher-kva.example.com/");
+        assertThat(normalizer.normalize("https://user@bücher.example.com:8443/x")).isEqualTo("https://user@xn--bcher-kva.example.com:8443/x");
+    }
+
+    @Test
     void rejectsInvalidInput() {
         for (String bad : List.of("", "   ", "not a link", "ftp://example.com/file", "javascript:alert(1)",
                 "https://localhost/", "https://exa mple.com", "https://" + "a".repeat(2050) + ".com")) {

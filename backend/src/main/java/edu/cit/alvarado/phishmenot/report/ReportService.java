@@ -1,10 +1,5 @@
 package edu.cit.alvarado.phishmenot.report;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -12,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import edu.cit.alvarado.phishmenot.common.ApiException;
+import edu.cit.alvarado.phishmenot.common.PageDto;
 import edu.cit.alvarado.phishmenot.report.ReportDtos.MyReportDto;
 import edu.cit.alvarado.phishmenot.report.ReportDtos.PublicReportDto;
 import edu.cit.alvarado.phishmenot.user.User;
@@ -21,8 +17,6 @@ import edu.cit.alvarado.phishmenot.verification.UrlNormalizer;
 /** Scam link reporting and the public list of approved reports (SRS Feature 4). */
 @Service
 public class ReportService {
-
-    public static final int PUBLIC_LIST_LIMIT = 100;
 
     private final ScamReportRepository reports;
     private final ScanResultRepository scanResults;
@@ -53,30 +47,24 @@ public class ReportService {
     }
 
     @Transactional(readOnly = true)
-    public List<MyReportDto> myReports(User reporter) {
-        return reports.findByReporterOrderByCreatedAtDesc(reporter).stream().map(MyReportDto::from).toList();
+    public PageDto<MyReportDto> myReports(User reporter, int page, int size) {
+        return PageDto.of(reports.findByReporterOrderByCreatedAtDescReportIdDesc(reporter, PageDto.request(page, size))
+                .map(MyReportDto::from));
     }
 
     /**
      * Approved reports grouped by URL, newest approval first, with how many users reported each URL
-     * (FR-032, FR-033, FR-034, FR-037). Viewable without signing in.
+     * (FR-032, FR-033, FR-034, FR-037). Viewable without signing in; paged in the database.
      */
     @Transactional(readOnly = true)
-    public List<PublicReportDto> publicReports(String query, ReportCategory category) {
+    public PageDto<PublicReportDto> publicReports(String query, ReportCategory category, int page, int size) {
         String q = query == null ? "" : query.trim().toLowerCase();
-        // shortcut: groups in memory, fine for thousands of approved reports; move to a GROUP BY query beyond that
-        Map<String, List<ScamReport>> byUrl = new LinkedHashMap<>();
-        for (ScamReport r : reports.findApproved(category, q)) {
-            byUrl.computeIfAbsent(r.getUrlHash(), k -> new ArrayList<>()).add(r);
-        }
-        return byUrl.values().stream()
-                .limit(PUBLIC_LIST_LIMIT)
-                .map(group -> {
-                    ScamReport latest = group.get(0);
-                    return new PublicReportDto(latest.getDefangedUrl(), latest.getCategory(), group.size(),
-                            group.stream().map(ScamReport::getCreatedAt).min(Comparator.naturalOrder()).orElseThrow(),
-                            latest.getReviewedAt());
-                })
-                .toList();
+        return PageDto.of(reports.findApprovedGroups(category, q, PageDto.request(page, size)).map(row -> {
+            ReportCategory shown = category != null ? category
+                    : reports.findFirstByUrlHashAndStatusOrderByReviewedAtDesc(row.urlHash(), ReportStatus.APPROVED)
+                            .map(ScamReport::getCategory).orElse(ReportCategory.OTHER);
+            return new PublicReportDto(ScamReport.defang(row.normalizedUrl()), shown, row.reportCount(),
+                    row.firstReportedAt(), row.approvedAt());
+        }));
     }
 }

@@ -5,6 +5,8 @@ import java.util.Map;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
+import org.slf4j.LoggerFactory;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -25,6 +27,9 @@ public class SafeBrowsingClient {
             @Value("${app.safe-browsing.base-url:https://safebrowsing.googleapis.com/v4}") String baseUrl) {
         this.rest = builder.clone().baseUrl(baseUrl).build();
         this.apiKey = apiKey;
+        if (apiKey == null || apiKey.isBlank()) {
+            LoggerFactory.getLogger(SafeBrowsingClient.class).warn("SAFE_BROWSING_API_KEY is not set: link checks cannot use this service until it is configured");
+        }
     }
 
     public SafeBrowsingResult check(String url) {

@@ -21,6 +21,26 @@ PhishMeNot is a web-based phishing link checker. This repository currently conta
 | Email    | Any SMTP server (e.g. Gmail) via Spring Mail, for password reset links        |
 | Threat data | VirusTotal API v3 and Google Safe Browsing Lookup API v4 (called only by the backend) |
 
+## Hardening (core feature and external integrations)
+
+The hardening activity made the existing features hard to break, without adding new ones. The full
+report with evidence is in
+[`docs/PhishMeNot-Alvarado-RaphaelJude-G01-Hardening.pdf`](docs/PhishMeNot-Alvarado-RaphaelJude-G01-Hardening.pdf).
+
+- **Previous issues:** internationalized domains are accepted (ISS-02), and the backend starts on
+  MariaDB without extra settings (ISS-03).
+- **Errors:** every API error is the same JSON shape with the right status (400/401/403/404/405/409/415/429/503),
+  with no stack traces. React redirects to sign-in with a message when the session expires.
+- **Security:**
+  - Sign-in is locked for 15 minutes after 5 failed attempts.
+  - Reset emails are limited to 3 per hour.
+  - CORS allows only the frontend origin, and a Referrer-Policy header is sent.
+- **Data:** list endpoints are paginated (at most 50 per page), and external calls never hold a database
+  transaction open.
+- **Integrations:** VirusTotal, Safe Browsing, Google sign-in and SMTP all have connect/read timeouts.
+  Failures give a partial result or a clear message and are logged.
+- **Tests:** 76 backend tests, run with `./mvnw test` (see *Run the backend tests*).
+
 ## Increment 1 features
 
 ### 1. User account creation
@@ -319,7 +339,7 @@ In IntelliJ IDEA you can put the same variables in the run configuration's *Envi
 | `SPRING_MAIL_USERNAME` | —                                                  | SMTP login, e.g. your Gmail address        |
 | `SPRING_MAIL_PASSWORD` | —                                                  | SMTP password (for Gmail: an **App Password**) |
 | `MAIL_FROM`            | `SPRING_MAIL_USERNAME`                             | Sender address of reset emails             |
-| `SPRING_JPA_DATABASEPLATFORM` | —                                           | Set to `org.hibernate.dialect.MariaDBDialect` when using **MariaDB** |
+| `SPRING_JPA_DATABASEPLATFORM` | `org.hibernate.dialect.MySQLDialect`        | Hibernate dialect; the default works for MySQL 8 and MariaDB |
 
 **Sending reset emails with Gmail:** turn on 2-Step Verification on the Google account, create an
 App Password (Google Account → Security → App passwords), then set `SPRING_MAIL_HOST=smtp.gmail.com`,
@@ -348,23 +368,30 @@ in MySQL and sign in again:
 UPDATE phishmenot.users SET role = 'ADMIN' WHERE email = 'your.admin.email@gmail.com';
 ```
 
-### Run the tests
+### Run the backend tests
+From the `backend` folder (no MySQL, API keys or internet needed; tests use an in-memory H2 database in
+MySQL mode and local test doubles):
+
 ```bash
 cd backend
-./mvnw test
+./mvnw test          # Windows: .\mvnw.cmd test
 ```
-The tests use an in-memory H2 database in MySQL mode. They cover first-time registration,
-returning users (no duplicates), duplicate-email rejection, required-field and verified-email
-validation, admin role assignment, 401 for anonymous requests, 403 for General Users on admin
-endpoints, CSRF-protected logout that ends the session, and role-based redirects after login.
-Increment 3 tests cover URL normalization and the verdict rules (`UrlAndVerdictRulesTest`), the exact
-HTTP requests to VirusTotal and Safe Browsing (`ThreatClientsTest`), and every workflow through the
-API (`LinkCheckingAndReportingTest`): verify, 24-hour cache, partial and failed checks, hourly limit,
-private history, reporting rules, public list, admin review/re-check/statistics and 401/403 checks.
-Increment 2 tests (`PasswordAndProfileTest`) cover registration (hashing, validation, duplicates, no
-admin escalation), password login, profile editing (validation, own profile only), change password
-(wrong current, mismatch, policy, old password rejected), and reset links (hashed, single-use,
-replaced by newer links, expiry, no email enumeration).
+
+Expected result: `Tests run: 76, Failures: 0, Errors: 0` and `BUILD SUCCESS`. Run one class with
+`./mvnw test -Dtest=CoreFeatureTest`.
+
+| Test class | What it covers |
+|---|---|
+| `CoreFeatureTest` | Core feature checklist: valid request (200), invalid input (400), no session (401), another user's history entry (404), both external services down (503 with a friendly message), report rules (201, duplicate 409, admin-only review 403), public list shows approved reports only |
+| `ExternalServiceResilienceTest` | Real VirusTotal / Safe Browsing clients against a local HTTP server that is slow, returns 500 or 401: timeouts apply, user gets a partial verdict or a clear 503, nothing bad is saved |
+| `ThreatClientsTest` | Exact HTTP requests sent to Safe Browsing v4 and VirusTotal v3, and response parsing |
+| `UrlAndVerdictRulesTest` | URL validation/normalization (incl. internationalized domains) and the SRS verdict rules |
+| `LinkCheckingAndReportingTest` | Verify, 24-hour cache, partial checks, hourly limit, private history, reporting, public list, admin review/re-check/statistics, pagination |
+| `ErrorHandlingTest` | Consistent JSON errors for 400/401/403/404/405/415, no stack traces |
+| `SecurityHardeningTest` | Sign-in lockout, reset-email limit, CORS limited to the frontend origin, security headers |
+| `SecurityIntegrationTest` | Google sign-in flow, 401/403, CSRF-protected logout, role-based redirects |
+| `PasswordAndProfileTest` | Registration, BCrypt, login, profile edit (own only), change password, single-use expiring reset links |
+| `UserAccountServiceTest` | Google account creation, duplicates, validation, admin bootstrap |
 
 ## Demo walkthrough
 1. Open http://localhost:5173 → you are sent to `/login`.

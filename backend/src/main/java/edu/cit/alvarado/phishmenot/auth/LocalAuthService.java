@@ -1,12 +1,15 @@
 package edu.cit.alvarado.phishmenot.auth;
 
 import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.Locale;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -33,14 +36,17 @@ public class LocalAuthService {
     private final PasswordResetMailer mailer;
     private final AppProperties appProperties;
     private final SecureRandom random = new SecureRandom();
+    private final AttemptLimiter resetLimiter;
 
     public LocalAuthService(UserRepository userRepository, PasswordResetTokenRepository tokenRepository,
-            PasswordEncoder passwordEncoder, PasswordResetMailer mailer, AppProperties appProperties) {
+            PasswordEncoder passwordEncoder, PasswordResetMailer mailer, AppProperties appProperties,
+            @Value("${app.password-reset.max-per-hour:3}") int maxResetEmailsPerHour) {
         this.userRepository = userRepository;
         this.tokenRepository = tokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.mailer = mailer;
         this.appProperties = appProperties;
+        this.resetLimiter = new AttemptLimiter(maxResetEmailsPerHour, Duration.ofHours(1), Clock.systemUTC());
     }
 
     /**
@@ -84,6 +90,11 @@ public class LocalAuthService {
         User user = userRepository.findByEmailIgnoreCase(normalizeEmail(email)).orElse(null);
         if (user == null) {
             log.info("Password reset requested for an unknown email");
+            return;
+        }
+        // same reply either way; this only stops someone flooding a mailbox with reset emails
+        if (!resetLimiter.tryAcquire(user.getEmail())) {
+            log.warn("Password reset email limit reached for account id={}", user.getUserId());
             return;
         }
         tokenRepository.invalidateAllFor(user);

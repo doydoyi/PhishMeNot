@@ -36,6 +36,7 @@ import edu.cit.alvarado.phishmenot.user.UserRepository;
 @AutoConfigureMockMvc
 class SecurityIntegrationTest {
 
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
     @Autowired UserRepository userRepository;
     @Autowired UserAccountService accounts;
@@ -44,7 +45,7 @@ class SecurityIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        userRepository.deleteAll();
+        TestData.reset(jdbc);
         accounts.registerOrLogin(new GoogleProfile("g-user", "user@example.com", true, "Regular User", null));
         accounts.registerOrLogin(new GoogleProfile("g-admin", "boss@example.com", true, "Admin User", null));
     }

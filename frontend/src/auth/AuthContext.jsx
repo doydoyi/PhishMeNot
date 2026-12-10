@@ -1,11 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { api } from '../api.js';
+import { SESSION_EXPIRED_EVENT, api } from '../api.js';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [expired, setExpired] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -32,15 +33,26 @@ export function AuthProvider({ children }) {
   /** Email + password sign-in; returns the signed-in user. */
   const loginWithPassword = useCallback(async (email, password) => {
     const signedIn = await api('/api/auth/login', { method: 'POST', body: { email, password } });
+    setExpired(false);
     setUser(signedIn);
     return signedIn;
   }, []);
 
-  /** Called when the API says the session is gone (401). */
-  const sessionExpired = useCallback(() => setUser(null), []);
+  /** Called when the API says the session is gone (401): protected pages then redirect to /login. */
+  const sessionExpired = useCallback(() => {
+    setUser((current) => {
+      if (current) setExpired(true);
+      return null;
+    });
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener(SESSION_EXPIRED_EVENT, sessionExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, sessionExpired);
+  }, [sessionExpired]);
 
   return (
-    <AuthContext.Provider value={{ user, setUser, loading, refresh, logout, sessionExpired, loginWithPassword }}>
+    <AuthContext.Provider value={{ user, setUser, loading, refresh, logout, sessionExpired, loginWithPassword, expired }}>
       {children}
     </AuthContext.Provider>
   );
