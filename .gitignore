@@ -2,3 +2,12 @@
 .env
 .idea/
 .vscode/
+# secrets and local configuration (never commit)
+*.env
+.env.*
+!.env.example
+application-local.properties
+application-*.local.properties
+*.pem
+*.key
+*.p12
