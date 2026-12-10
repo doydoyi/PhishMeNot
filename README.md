@@ -319,7 +319,7 @@ In IntelliJ IDEA you can put the same variables in the run configuration's *Envi
 | `SPRING_MAIL_USERNAME` | —                                                  | SMTP login, e.g. your Gmail address        |
 | `SPRING_MAIL_PASSWORD` | —                                                  | SMTP password (for Gmail: an **App Password**) |
 | `MAIL_FROM`            | `SPRING_MAIL_USERNAME`                             | Sender address of reset emails             |
-| `SPRING_JPA_DATABASEPLATFORM` | —                                           | Set to `org.hibernate.dialect.MariaDBDialect` when using **MariaDB** |
+| `SPRING_JPA_DATABASEPLATFORM` | `org.hibernate.dialect.MySQLDialect`        | Hibernate dialect; the default works for MySQL 8 and MariaDB |
 
 **Sending reset emails with Gmail:** turn on 2-Step Verification on the Google account, create an
 App Password (Google Account → Security → App passwords), then set `SPRING_MAIL_HOST=smtp.gmail.com`,
