@@ -27,7 +27,7 @@ export function AuthCard({ children }) {
 }
 
 export default function LoginPage() {
-  const { user, loading, loginWithPassword } = useAuth();
+  const { user, loading, loginWithPassword, expired } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const errorCode = params.get('error');
@@ -68,6 +68,9 @@ export default function LoginPage() {
         </div>
       )}
       {loggedOut && !errorCode && <div className="alert alert-info" role="status">You have been signed out.</div>}
+      {expired && !loggedOut && !errorCode && (
+        <div className="alert alert-info" role="status">Your session has expired. Please sign in again.</div>
+      )}
       {reset && <div className="alert alert-success" role="status">Password reset. Sign in with your new password.</div>}
       {formError && <div className="alert alert-error" role="alert">{formError}</div>}
 

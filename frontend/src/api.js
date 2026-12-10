@@ -5,6 +5,8 @@
 export const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8080';
 export const GOOGLE_LOGIN_URL = `${BACKEND_URL}/oauth2/authorization/google`;
 
+export const SESSION_EXPIRED_EVENT = 'phishmenot:session-expired';
+
 export class ApiError extends Error {
   constructor(status, message, fieldErrors = {}) {
     super(message);
@@ -45,6 +47,10 @@ export async function api(path, { method = 'GET', body } = {}) {
     throw new ApiError(0, 'Cannot reach the PhishMeNot server. Please try again later.');
   }
 
+  // A 401 on any call except the session check and sign-in means the session expired: tell the app once.
+  if (response.status === 401 && path !== '/api/me' && path !== '/api/auth/login') {
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  }
   if (response.status === 204) return null;
   const data = await response.json().catch(() => null);
   if (!response.ok) {

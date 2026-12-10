@@ -22,6 +22,11 @@ export default function AdminReportsPage() {
   useEffect(() => { setItems(null); load(); }, [load]);
 
   async function act(report, action) {
+    const confirmText = {
+      REJECT: 'Reject this report? It will not appear in the public list.',
+      REMOVE: 'Remove this link from the public list?',
+    }[action];
+    if (busy || (confirmText && !window.confirm(`${confirmText}\n\n${report.url}`))) return;
     setBusy(report.id);
     setMessage(null);
     try {
