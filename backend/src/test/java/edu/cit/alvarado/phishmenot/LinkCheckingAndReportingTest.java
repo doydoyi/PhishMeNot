@@ -52,6 +52,7 @@ import edu.cit.alvarado.phishmenot.verification.VirusTotalResult;
 @AutoConfigureMockMvc
 class LinkCheckingAndReportingTest {
 
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
     @Autowired UserAccountService accounts;
     @Autowired UserRepository users;
@@ -64,11 +65,7 @@ class LinkCheckingAndReportingTest {
 
     @AfterEach
     void clean() {
-        reports.deleteAll();
-        verifications.deleteAll();
-        scanResults.deleteAll();
-        tokens.deleteAll();
-        users.deleteAll();
+        TestData.reset(jdbc);
     }
 
     @BeforeEach

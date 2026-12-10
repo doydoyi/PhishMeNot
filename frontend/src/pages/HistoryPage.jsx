@@ -14,6 +14,7 @@ export default function HistoryPage() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [reload, setReload] = useState(0);
+  const [deleting, setDeleting] = useState(null);
 
   useEffect(() => {
     const params = new URLSearchParams({ query: submitted, page: String(page), size: '10' });
@@ -25,7 +26,8 @@ export default function HistoryPage() {
   }, [verdict, submitted, page, reload, sessionExpired]);
 
   async function remove(item) {
-    if (!window.confirm(`Delete this entry from your history?\n\n${item.submittedUrl}`)) return;
+    if (deleting || !window.confirm(`Delete this entry from your history?\n\n${item.submittedUrl}`)) return;
+    setDeleting(item.id);
     try {
       await api(`/api/verifications/${item.id}`, { method: 'DELETE' });
       if (data.items.length === 1 && page > 0) setPage(page - 1);
@@ -33,6 +35,8 @@ export default function HistoryPage() {
     } catch (e) {
       if (e.status === 401) return sessionExpired();
       setError(e.message);
+    } finally {
+      setDeleting(null);
     }
   }
 
@@ -72,7 +76,9 @@ export default function HistoryPage() {
                     <td className="url-cell"><code>{item.submittedUrl}</code></td>
                     <td><VerdictBadge verdict={item.verdict} /></td>
                     <td>{formatDateTime(item.createdAt)}</td>
-                    <td><button className="btn btn-outline btn-small" onClick={() => remove(item)}>Delete</button></td>
+                    <td><button className="btn btn-outline btn-small" disabled={deleting === item.id} onClick={() => remove(item)}>
+                      {deleting === item.id ? 'Deleting…' : 'Delete'}
+                    </button></td>
                   </tr>
                 ))}
               </tbody>
