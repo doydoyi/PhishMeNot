@@ -211,8 +211,8 @@ class LinkCheckingAndReportingTest {
         send(post("/api/reports"), null, "{\"url\":\"https://x.example.com/\",\"category\":\"OTHER\"}")
                 .andExpect(status().isUnauthorized());
 
-        mvc.perform(get("/api/reports/mine").with(ANA)).andExpect(jsonPath("$.length()").value(1));
-        mvc.perform(get("/api/reports/mine").with(BEN)).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/reports/mine").with(ANA)).andExpect(jsonPath("$.items.length()").value(1));
+        mvc.perform(get("/api/reports/mine").with(BEN)).andExpect(jsonPath("$.items.length()").value(0));
     }
 
     @Test
@@ -227,15 +227,16 @@ class LinkCheckingAndReportingTest {
         Long notScam = reportIdFor("https://not-a-scam.example.com/");
 
         // nothing is public before review, and general users cannot review
-        mvc.perform(get("/api/reports/public")).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/reports/public")).andExpect(jsonPath("$.items.length()").value(0));
         send(patch("/api/admin/reports/" + anas), ANA, "{\"action\":\"APPROVE\"}").andExpect(status().isForbidden());
         mvc.perform(get("/api/admin/reports").with(BEN)).andExpect(status().isForbidden());
 
         mvc.perform(get("/api/admin/reports").param("status", "PENDING").with(ADMIN))
-                .andExpect(jsonPath("$.length()").value(3))
-                .andExpect(jsonPath("$[0].reporterName").value("Ana Reyes"))
-                .andExpect(jsonPath("$[0].category").value("FAKE_DELIVERY"))
-                .andExpect(jsonPath("$[0].description").value("Got this by SMS"));
+                .andExpect(jsonPath("$.items.length()").value(3))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.items[0].reporterName").value("Ana Reyes"))
+                .andExpect(jsonPath("$.items[0].category").value("FAKE_DELIVERY"))
+                .andExpect(jsonPath("$.items[0].description").value("Got this by SMS"));
 
         send(patch("/api/admin/reports/" + anas), ADMIN, "{\"action\":\"APPROVE\"}")
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"))
@@ -248,22 +249,41 @@ class LinkCheckingAndReportingTest {
         // guests see approved reports only, defanged, grouped with the number of reporters
         mvc.perform(get("/api/reports/public"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].defangedUrl").value("hxxps://lbc-parcel[.]example[.]com/pay"))
-                .andExpect(jsonPath("$[0].reportCount").value(2))
-                .andExpect(jsonPath("$[0].reporterName").doesNotExist());
-        mvc.perform(get("/api/reports/public").param("category", "FAKE_BANK")).andExpect(jsonPath("$.length()").value(0));
-        mvc.perform(get("/api/reports/public").param("query", "LBC")).andExpect(jsonPath("$.length()").value(1));
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].defangedUrl").value("hxxps://lbc-parcel[.]example[.]com/pay"))
+                .andExpect(jsonPath("$.items[0].category").value("FAKE_DELIVERY"))
+                .andExpect(jsonPath("$.items[0].reportCount").value(2))
+                .andExpect(jsonPath("$.items[0].reporterName").doesNotExist());
+        mvc.perform(get("/api/reports/public").param("category", "FAKE_BANK")).andExpect(jsonPath("$.items.length()").value(0));
+        mvc.perform(get("/api/reports/public").param("query", "LBC")).andExpect(jsonPath("$.items.length()").value(1));
 
         // reporters see their report's status
         mvc.perform(get("/api/reports/mine").with(BEN))
-                .andExpect(jsonPath("$[?(@.url == 'https://not-a-scam.example.com/')].status").value("REJECTED"));
+                .andExpect(jsonPath("$.items[?(@.url == 'https://not-a-scam.example.com/')].status").value("REJECTED"));
 
         // removing approved reports takes the URL off the public list
         send(patch("/api/admin/reports/" + anas), ADMIN, "{\"action\":\"REMOVE\"}").andExpect(jsonPath("$.status").value("REMOVED"));
         send(patch("/api/admin/reports/" + bensSame), ADMIN, "{\"action\":\"REMOVE\"}").andExpect(status().isOk());
-        mvc.perform(get("/api/reports/public")).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/reports/public")).andExpect(jsonPath("$.items.length()").value(0));
         send(patch("/api/admin/reports/999999"), ADMIN, "{\"action\":\"APPROVE\"}").andExpect(status().isNotFound());
+    }
+
+    @Test
+    void listEndpointsArePaginated() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            report(ANA, "https://page" + i + ".example.com/", "OTHER");
+        }
+        mvc.perform(get("/api/reports/mine").param("size", "2").with(ANA))
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2));
+        mvc.perform(get("/api/reports/mine").param("page", "1").param("size", "2").with(ANA))
+                .andExpect(jsonPath("$.items.length()").value(1));
+        mvc.perform(get("/api/admin/reports").param("size", "1000").with(ADMIN))
+                .andExpect(jsonPath("$.size").value(50)); // capped
+        mvc.perform(get("/api/reports/mine").param("page", "-1").with(ANA)).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/reports/public").param("size", "0")).andExpect(status().isBadRequest());
     }
 
     @Test
@@ -277,7 +297,7 @@ class LinkCheckingAndReportingTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.verdict").value("MALICIOUS"));
         verify(safeBrowsing, times(2)).check("https://maya-kyc.example.com/");
-        mvc.perform(get("/api/admin/reports").with(ADMIN)).andExpect(jsonPath("$[0].latestVerdict").value("MALICIOUS"));
+        mvc.perform(get("/api/admin/reports").with(ADMIN)).andExpect(jsonPath("$.items[0].latestVerdict").value("MALICIOUS"));
         send(post("/api/admin/reports/" + id + "/recheck"), BEN, null).andExpect(status().isForbidden());
     }
 
