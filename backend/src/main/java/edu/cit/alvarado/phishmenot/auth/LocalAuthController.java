@@ -1,5 +1,7 @@
 package edu.cit.alvarado.phishmenot.auth;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -9,6 +11,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -35,10 +38,14 @@ public class LocalAuthController {
     private final LocalAuthService localAuthService;
     private final AuthenticationManager authenticationManager;
     private final SecurityContextRepository securityContextRepository = new HttpSessionSecurityContextRepository();
+    private final AttemptLimiter loginLimiter;
 
-    public LocalAuthController(LocalAuthService localAuthService, AuthenticationManager authenticationManager) {
+    public LocalAuthController(LocalAuthService localAuthService, AuthenticationManager authenticationManager,
+            @Value("${app.login.max-failures:5}") int maxFailures,
+            @Value("${app.login.lockout:15m}") Duration lockout) {
         this.localAuthService = localAuthService;
         this.authenticationManager = authenticationManager;
+        this.loginLimiter = new AttemptLimiter(maxFailures, lockout, Clock.systemUTC());
     }
 
     public record RegisterRequest(
@@ -69,13 +76,21 @@ public class LocalAuthController {
     /** Email + password login. Starts a session exactly like Google sign-in does. */
     @PostMapping("/login")
     public UserDto login(@Valid @RequestBody LoginRequest req, HttpServletRequest request, HttpServletResponse response) {
+        String email = req.email().trim();
+        // too many failures for this email: refuse without checking the password, so guessing cannot continue
+        if (loginLimiter.isBlocked(email)) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Too many failed sign-in attempts. Please wait "
+                    + loginLimiter.window().toMinutes() + " minutes or reset your password.");
+        }
         Authentication authentication;
         try {
             authentication = authenticationManager.authenticate(
-                    UsernamePasswordAuthenticationToken.unauthenticated(req.email().trim(), req.password()));
+                    UsernamePasswordAuthenticationToken.unauthenticated(email, req.password()));
         } catch (AuthenticationException e) {
+            loginLimiter.record(email);
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid email or password.");
         }
+        loginLimiter.reset(email);
         // new session id on login (session fixation protection), then store the authentication in it
         if (request.getSession(false) != null) {
             request.changeSessionId();
