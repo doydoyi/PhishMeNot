@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import Field from '../components/Field.jsx';
+import Pager from '../components/Pager.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { CATEGORY_LABELS, formatDateTime } from '../format.js';
 
@@ -18,10 +19,11 @@ export default function ReportPage() {
   const [message, setMessage] = useState(null);
   const [saving, setSaving] = useState(false);
   const [mine, setMine] = useState(null);
+  const [minePage, setMinePage] = useState(0);
 
   const loadMine = useCallback(() => {
-    api('/api/reports/mine').then(setMine).catch((e) => e.status === 401 && sessionExpired());
-  }, [sessionExpired]);
+    api(`/api/reports/mine?page=${minePage}&size=10`).then(setMine).catch((e) => e.status === 401 && sessionExpired());
+  }, [sessionExpired, minePage]);
   useEffect(loadMine, [loadMine]);
 
   async function onSubmit(e) {
@@ -38,7 +40,7 @@ export default function ReportPage() {
       await api('/api/reports', { method: 'POST', body: { url: url.trim(), category, description: description.trim() } });
       setMessage({ type: 'success', text: 'Thank you. Your report was submitted and is waiting for an administrator to review it.' });
       setUrl(''); setCategory(''); setDescription('');
-      loadMine();
+      if (minePage === 0) loadMine(); else setMinePage(0);
     } catch (err) {
       if (err.status === 401) return sessionExpired();
       setErrors(err.fieldErrors || {});
@@ -83,13 +85,14 @@ export default function ReportPage() {
       <div className="card">
         <h3>My reports</h3>
         {!mine && <p className="muted">Loading…</p>}
-        {mine && mine.length === 0 && <p className="muted">You have not reported any links yet.</p>}
-        {mine && mine.length > 0 && (
+        {mine && mine.totalElements === 0 && <p className="muted">You have not reported any links yet.</p>}
+        {mine && mine.totalElements > 0 && (
+          <>
           <div className="table-wrap">
             <table>
               <thead><tr><th>Link</th><th>Category</th><th>Status</th><th>Reported</th></tr></thead>
               <tbody>
-                {mine.map((r) => (
+                {mine.items.map((r) => (
                   <tr key={r.id}>
                     <td className="url-cell"><code>{r.url}</code></td>
                     <td>{CATEGORY_LABELS[r.category]}</td>
@@ -100,6 +103,8 @@ export default function ReportPage() {
               </tbody>
             </table>
           </div>
+          <Pager data={mine} onPage={setMinePage} noun="report(s)" />
+          </>
         )}
       </div>
     </section>

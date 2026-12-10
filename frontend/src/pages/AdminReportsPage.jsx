@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
+import Pager from '../components/Pager.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import VerdictBadge from '../components/VerdictBadge.jsx';
 import { CATEGORY_LABELS, STATUS_LABELS, formatDateTime } from '../format.js';
@@ -10,16 +11,18 @@ const TABS = ['PENDING', 'APPROVED', 'REJECTED', 'REMOVED'];
 export default function AdminReportsPage() {
   const { sessionExpired } = useAuth();
   const [status, setStatus] = useState('PENDING');
-  const [items, setItems] = useState(null);
+  const [data, setData] = useState(null);
+  const [page, setPage] = useState(0);
+  const items = data?.items;
   const [message, setMessage] = useState(null);
   const [busy, setBusy] = useState(null);
 
   const load = useCallback(() => {
-    api(`/api/admin/reports?status=${status}`)
-      .then(setItems)
+    api(`/api/admin/reports?status=${status}&page=${page}&size=10`)
+      .then(setData)
       .catch((e) => (e.status === 401 ? sessionExpired() : setMessage({ type: 'error', text: e.message })));
-  }, [status, sessionExpired]);
-  useEffect(() => { setItems(null); load(); }, [load]);
+  }, [status, page, sessionExpired]);
+  useEffect(() => { setData(null); load(); }, [load]);
 
   async function act(report, action) {
     const confirmText = {
@@ -55,7 +58,7 @@ export default function AdminReportsPage() {
       <div className="tabs" role="tablist" aria-label="Report status">
         {TABS.map((t) => (
           <button key={t} role="tab" aria-selected={status === t} className={status === t ? 'tab active' : 'tab'}
-            onClick={() => { setMessage(null); setStatus(t); }}>{STATUS_LABELS[t]}</button>
+            onClick={() => { setMessage(null); setPage(0); setStatus(t); }}>{STATUS_LABELS[t]}</button>
         ))}
       </div>
 
@@ -94,6 +97,7 @@ export default function AdminReportsPage() {
           )}
         </article>
       ))}
+      <Pager data={data} onPage={setPage} noun="report(s)" />
     </section>
   );
 }
