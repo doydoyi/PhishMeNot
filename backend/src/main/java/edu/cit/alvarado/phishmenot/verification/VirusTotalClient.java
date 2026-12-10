@@ -6,6 +6,8 @@ import java.util.Base64;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
+import org.slf4j.LoggerFactory;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -32,6 +34,9 @@ public class VirusTotalClient {
             @Value("${app.virustotal.poll-delay:10s}") Duration pollDelay) {
         this.rest = builder.clone().baseUrl(baseUrl).defaultHeader("x-apikey", apiKey == null ? "" : apiKey).build();
         this.apiKey = apiKey;
+        if (apiKey == null || apiKey.isBlank()) {
+            LoggerFactory.getLogger(VirusTotalClient.class).warn("VIRUSTOTAL_API_KEY is not set: link checks cannot use this service until it is configured");
+        }
         this.pollAttempts = pollAttempts;
         this.pollDelay = pollDelay;
     }
